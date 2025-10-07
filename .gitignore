@@ -1,0 +1,50 @@
+# Flutter/Dart specific
+**/build/
+**/.dart_tool/
+**/.packages
+**/.pub/
+**/pubspec.lock
+
+# IDE specific
+**/.vscode/
+**/.idea/
+*.iml
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+
+# Flutter specific
+**/ios/Pods/
+**/ios/.symlinks/
+**/android/.gradle/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/app/debug
+**/android/app/profile
+**/android/app/release
+
+# Web
+**/web/
+
+# Windows, macOS, Linux specific
+**/windows/
+**/macos/
+**/linux/
+
+# Test coverage
+coverage/
+
+# Doc files (optional - remove if you want to include them)
+*.docx
+*.doc
+*.pdf
