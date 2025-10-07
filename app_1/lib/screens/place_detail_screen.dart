@@ -241,9 +241,9 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(
-                            onPressed: _bookTicket,
+                            onPressed: _isBooking ? null : _bookTicket,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF6B35),
+                              backgroundColor: _isBooking ? Colors.grey : const Color(0xFFFF6B35),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               shape: RoundedRectangleBorder(
@@ -251,13 +251,35 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                               ),
                               elevation: 2,
                             ),
-                            child: const Text(
-                              'Book Ticket',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            child: _isBooking
+                                ? const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          color: Colors.white,
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                      SizedBox(width: 12),
+                                      Text(
+                                        'Booking...',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : const Text(
+                                    'Book Ticket',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
@@ -276,32 +298,81 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
   IconData _getPlaceIcon(String type) {
     switch (type.toLowerCase()) {
       case 'temple':
-        return Icons.temple_hindu;
+        return Icons.church; // More universal religious building icon
       case 'park':
-        return Icons.park;
+        return Icons.nature;
       case 'monument':
-        return Icons.account_balance;
+        return Icons.location_city;
       case 'desert':
-        return Icons.landscape;
+        return Icons.wb_sunny;
       case 'heritage':
-        return Icons.museum;
+        return Icons.account_balance;
       case 'beach':
-        return Icons.beach_access;
+        return Icons.waves;
       case 'hill_station':
-        return Icons.terrain;
+        return Icons.landscape;
       default:
         return Icons.place;
     }
   }
 
+  bool _isBooking = false;
+
   Future<void> _bookTicket() async {
+    // Prevent multiple simultaneous bookings
+    if (_isBooking) return;
+
+    // Check if user is logged in
+    if (!DB.instance.isLoggedIn()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please log in to book tickets.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      _isBooking = true;
+    });
+
     try {
+      // Show loading indicator
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2,
+                  ),
+                ),
+                SizedBox(width: 16),
+                Text('Booking your ticket...'),
+              ],
+            ),
+            backgroundColor: Color(0xFFFF6B35),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+
       final ticketId = await DB.instance.bookTicket(
         widget.place.name,
         selectedTicketType,
       );
 
       if (mounted) {
+        // Hide any existing snackbars
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        
         showDialog(
           context: context,
           builder: (context) => AlertDialog(
@@ -329,9 +400,9 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Your ticket has been booked successfully.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     color: Color(0xFF4A5568),
                   ),
@@ -347,7 +418,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Ticket ID: $ticketId',
+                        'Ticket ID: ${ticketId.substring(0, 8).toUpperCase()}',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Color(0xFFFF6B35),
@@ -388,12 +459,27 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
+        // Hide any existing snackbars
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to book ticket. Please try again.'),
+          SnackBar(
+            content: Text('Failed to book ticket: ${e.toString().replaceAll('Exception: ', '')}'),
             backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: _bookTicket,
+            ),
           ),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBooking = false;
+        });
       }
     }
   }

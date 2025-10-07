@@ -15,56 +15,91 @@ class DB {
   User? currentUser;
 
   Future<void> init() async {
-    await _loadData();
-    if (places.isEmpty) {
+    try {
+      await _loadData();
+      if (places.isEmpty) {
+        _initializePlaces();
+      }
+    } catch (e) {
+      // If there's an error loading data, initialize with empty data
+      users = [];
+      tickets = [];
+      currentUser = null;
       _initializePlaces();
     }
   }
 
   Future<void> _loadData() async {
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-    // Load users
-    final usersJson = prefs.getString('users');
-    if (usersJson != null) {
-      final List<dynamic> usersList = json.decode(usersJson);
-      users = usersList.map((json) => User.fromMap(json)).toList();
-    }
-
-    // Load tickets
-    final ticketsJson = prefs.getString('tickets');
-    if (ticketsJson != null) {
-      final List<dynamic> ticketsList = json.decode(ticketsJson);
-      tickets = ticketsList.map((json) => Ticket.fromMap(json)).toList();
-    }
-
-    // Load current user
-    final currentUserId = prefs.getInt('currentUserId');
-    if (currentUserId != null) {
-      try {
-        currentUser = users.firstWhere((user) => user.id == currentUserId);
-      } catch (e) {
-        currentUser = null;
+      // Load users
+      final usersJson = prefs.getString('users');
+      if (usersJson != null && usersJson.isNotEmpty) {
+        try {
+          final List<dynamic> usersList = json.decode(usersJson);
+          users = usersList.map((json) => User.fromMap(json)).toList();
+        } catch (e) {
+          users = [];
+        }
       }
+
+      // Load tickets
+      final ticketsJson = prefs.getString('tickets');
+      if (ticketsJson != null && ticketsJson.isNotEmpty) {
+        try {
+          final List<dynamic> ticketsList = json.decode(ticketsJson);
+          tickets = ticketsList.map((json) => Ticket.fromMap(json)).toList();
+        } catch (e) {
+          tickets = [];
+        }
+      }
+
+      // Load current user
+      final currentUserId = prefs.getInt('currentUserId');
+      if (currentUserId != null) {
+        try {
+          currentUser = users.firstWhere((user) => user.id == currentUserId);
+        } catch (e) {
+          currentUser = null;
+        }
+      }
+    } catch (e) {
+      // If SharedPreferences fails, initialize with empty data
+      users = [];
+      tickets = [];
+      currentUser = null;
     }
   }
 
   Future<void> _saveData() async {
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-    // Save users
-    final usersJson = json.encode(users.map((user) => user.toMap()).toList());
-    await prefs.setString('users', usersJson);
+      // Save users
+      try {
+        final usersJson = json.encode(users.map((user) => user.toMap()).toList());
+        await prefs.setString('users', usersJson);
+      } catch (e) {
+        throw Exception('Failed to save users data');
+      }
 
-    // Save tickets
-    final ticketsJson = json.encode(tickets.map((ticket) => ticket.toMap()).toList());
-    await prefs.setString('tickets', ticketsJson);
+      // Save tickets
+      try {
+        final ticketsJson = json.encode(tickets.map((ticket) => ticket.toMap()).toList());
+        await prefs.setString('tickets', ticketsJson);
+      } catch (e) {
+        throw Exception('Failed to save tickets data');
+      }
 
-    // Save current user
-    if (currentUser != null) {
-      await prefs.setInt('currentUserId', currentUser!.id);
-    } else {
-      await prefs.remove('currentUserId');
+      // Save current user
+      if (currentUser != null) {
+        await prefs.setInt('currentUserId', currentUser!.id);
+      } else {
+        await prefs.remove('currentUserId');
+      }
+    } catch (e) {
+      throw Exception('Failed to save data to device storage');
     }
   }
 
@@ -109,23 +144,57 @@ class DB {
     return currentUser != null;
   }
 
-  Future<String> bookTicket(String placeName, String ticketType) async {
-    final ticket = Ticket(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      placeName: placeName,
-      date: DateTime.now().toString().split(' ')[0],
-      userId: currentUser!.id.toString(),
-      ticketType: ticketType,
-    );
+  User? getCurrentUser() {
+    return currentUser;
+  }
 
-    tickets.add(ticket);
-    await _saveData();
-    return ticket.id;
+  String getDebugInfo() {
+    return 'Current User: ${currentUser?.name ?? 'None'}, '
+           'Total Users: ${users.length}, '
+           'Total Tickets: ${tickets.length}';
+  }
+
+  Future<String> bookTicket(String placeName, String ticketType) async {
+    // Validate user is logged in
+    if (currentUser == null) {
+      throw Exception('User not logged in');
+    }
+
+    // Validate inputs
+    if (placeName.trim().isEmpty) {
+      throw Exception('Place name cannot be empty');
+    }
+    if (ticketType.trim().isEmpty) {
+      throw Exception('Ticket type cannot be empty');
+    }
+
+    try {
+      final ticket = Ticket(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        placeName: placeName.trim(),
+        date: DateTime.now().toString().split(' ')[0],
+        userId: currentUser!.id.toString(),
+        ticketType: ticketType.trim(),
+      );
+
+      tickets.add(ticket);
+      await _saveData();
+      return ticket.id;
+    } catch (e) {
+      throw Exception('Failed to book ticket: ${e.toString()}');
+    }
   }
 
   List<Ticket> getUserTickets() {
     if (currentUser == null) return [];
-    return tickets.where((ticket) => ticket.userId == currentUser!.id.toString()).toList();
+    return tickets
+        .where((ticket) => ticket.userId == currentUser!.id.toString())
+        .toList()
+        ..sort((a, b) => b.date.compareTo(a.date)); // Sort by date, newest first
+  }
+
+  Future<void> refreshUserData() async {
+    await _loadData();
   }
 
   void _initializePlaces() {
